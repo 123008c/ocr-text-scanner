@@ -107,7 +107,7 @@ export default function EditScreen() {
 
     try {
       const apiUrl = getApiBaseUrl() || "http://127.0.0.1:3000";
-      const response = await fetch(`${apiUrl}/api/trpc/ocr.recognize`, {
+      const response = await fetch(`${apiUrl}/api/trpc/ocr.recognizeText`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
