@@ -88,6 +88,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="oauth/callback" />
             <Stack.Screen name="camera" />
+            <Stack.Screen name="preview" />
             <Stack.Screen name="edit" />
             <Stack.Screen name="library" />
             <Stack.Screen name="document" />

@@ -6,7 +6,7 @@ import {
   Alert,
   Platform,
 } from "react-native";
-import { useState, useRef, useEffect } from "react";
+import { useState } from "react";
 import { ScreenContainer } from "@/components/screen-container";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -16,7 +16,7 @@ export default function CameraScreen() {
   const router = useRouter();
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // 模拟相机功能（Web 预览版本）
+  // 拍照
   const handleCapture = async () => {
     if (Platform.OS !== "web") {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -28,11 +28,12 @@ export default function CameraScreen() {
       // 模拟拍照延迟
       await new Promise((resolve) => setTimeout(resolve, 1000));
 
-      // 跳转到编辑页面
+      // 跳转到预览页面（不直接进入编辑）
       router.push({
-        pathname: "/edit",
+        pathname: "/preview",
         params: {
           imageUri: "https://via.placeholder.com/400x600?text=Scanned+Document",
+          source: "camera",
         },
       });
     } catch (error) {
@@ -42,17 +43,10 @@ export default function CameraScreen() {
     }
   };
 
-  const handleCancel = () => {
+  // 从相册选择照片
+  const handleSelectFromLibrary = async () => {
     if (Platform.OS !== "web") {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
-    router.back();
-  };
-
-  // 长按选择照片
-  const handleLongPressCapture = async () => {
-    if (Platform.OS !== "web") {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
 
     try {
@@ -65,14 +59,25 @@ export default function CameraScreen() {
 
       if (!result.canceled && result.assets.length > 0) {
         const imageUri = result.assets[0].uri;
+        // 跳转到预览页面
         router.push({
-          pathname: "/edit",
-          params: { imageUri },
+          pathname: "/preview",
+          params: {
+            imageUri,
+            source: "library",
+          },
         });
       }
     } catch (error) {
       Alert.alert("错误", "打开相册失败");
     }
+  };
+
+  const handleCancel = () => {
+    if (Platform.OS !== "web") {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    router.back();
   };
 
   return (
@@ -103,18 +108,20 @@ export default function CameraScreen() {
       </View>
 
       {/* 底部操作栏 */}
-      <View className="flex-row items-center justify-between px-4">
+      <View className="flex-row items-center justify-between px-4 gap-4">
+        {/* 左侧：相册选择按钮 */}
         <TouchableOpacity
-          className="w-12 h-12 rounded-full bg-white/20 items-center justify-center"
+          onPress={handleSelectFromLibrary}
+          className="flex-1 flex-row items-center justify-center gap-2 bg-white/20 rounded-full py-3"
           activeOpacity={0.7}
         >
-          <Text className="text-white text-xl">🔦</Text>
+          <Text className="text-white text-xl">📁</Text>
+          <Text className="text-white font-medium text-sm">相册</Text>
         </TouchableOpacity>
 
+        {/* 中间：拍照按钮 */}
         <TouchableOpacity
           onPress={handleCapture}
-          onLongPress={handleLongPressCapture}
-          delayLongPress={500}
           disabled={isProcessing}
           className="w-16 h-16 rounded-full bg-primary items-center justify-center"
           activeOpacity={0.8}
@@ -122,11 +129,13 @@ export default function CameraScreen() {
           <View className="w-14 h-14 rounded-full border-2 border-white" />
         </TouchableOpacity>
 
+        {/* 右侧：闪光灯按钮 */}
         <TouchableOpacity
-          className="w-12 h-12 rounded-full bg-white/20 items-center justify-center"
+          className="flex-1 flex-row items-center justify-center gap-2 bg-white/20 rounded-full py-3"
           activeOpacity={0.7}
         >
-          <Text className="text-white text-xl">⚙️</Text>
+          <Text className="text-white text-xl">🔦</Text>
+          <Text className="text-white font-medium text-sm">闪光灯</Text>
         </TouchableOpacity>
       </View>
     </ScreenContainer>
