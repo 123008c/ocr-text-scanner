@@ -10,6 +10,7 @@ import { useState, useRef, useEffect } from "react";
 import { ScreenContainer } from "@/components/screen-container";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
+import * as ImagePicker from "expo-image-picker";
 
 export default function CameraScreen() {
   const router = useRouter();
@@ -46,6 +47,32 @@ export default function CameraScreen() {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
     router.back();
+  };
+
+  // 长按选择照片
+  const handleLongPressCapture = async () => {
+    if (Platform.OS !== "web") {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: false,
+        aspect: [4, 3],
+        quality: 1,
+      });
+
+      if (!result.canceled && result.assets.length > 0) {
+        const imageUri = result.assets[0].uri;
+        router.push({
+          pathname: "/edit",
+          params: { imageUri },
+        });
+      }
+    } catch (error) {
+      Alert.alert("错误", "打开相册失败");
+    }
   };
 
   return (
@@ -86,6 +113,8 @@ export default function CameraScreen() {
 
         <TouchableOpacity
           onPress={handleCapture}
+          onLongPress={handleLongPressCapture}
+          delayLongPress={500}
           disabled={isProcessing}
           className="w-16 h-16 rounded-full bg-primary items-center justify-center"
           activeOpacity={0.8}
