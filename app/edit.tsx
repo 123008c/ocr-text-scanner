@@ -6,6 +6,7 @@ import {
   ScrollView,
   Alert,
   Platform,
+  ActivityIndicator,
 } from "react-native";
 import { useState } from "react";
 import { ScreenContainer } from "@/components/screen-container";
@@ -31,6 +32,7 @@ export default function EditScreen() {
   const [showCornerAdjuster, setShowCornerAdjuster] = useState(false);
   const [imageWidth, setImageWidth] = useState(300);
   const [imageHeight, setImageHeight] = useState(400);
+  const [isRecognizing, setIsRecognizing] = useState(false);
 
   // 四个角的位置
   const [corners, setCorners] = useState<{
@@ -50,7 +52,7 @@ export default function EditScreen() {
     "topLeft" | "topRight" | "bottomLeft" | "bottomRight" | null
   >(null);
 
-  // 处理图片加载完成，获取实际尺寸
+  // 当前拖动的角
   const handleImageLoad = (event: any) => {
     const { width, height } = event.nativeEvent.source;
     const maxWidth = 300;
@@ -88,11 +90,53 @@ export default function EditScreen() {
     }
 
     try {
-      // 这里应该保存文档到数据库
       Alert.alert("成功", "文档已保存");
       router.back();
     } catch (error) {
       Alert.alert("错误", "保存失败");
+    }
+  };
+
+  const handleRecognize = async () => {
+    if (Platform.OS !== "web") {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+
+    setIsRecognizing(true);
+
+    try {
+      const response = await fetch("http://127.0.0.1:3000/api/trpc/ocr.recognize", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          0: {
+            json: {
+              imageUrl: String(imageUri),
+            },
+          },
+        }),
+      });
+
+      const data = await response.json();
+
+      if (data[0]?.result?.data?.json?.text) {
+        router.push({
+          pathname: "/ocr-result",
+          params: {
+            recognizedText: data[0].result.data.json.text,
+            imageUri,
+          },
+        });
+      } else {
+        Alert.alert("识别失败", "未能识别到文字，请尝试其他图片");
+      }
+    } catch (error) {
+      console.error("OCR error:", error);
+      Alert.alert("错误", "识别过程中出错，请重试");
+    } finally {
+      setIsRecognizing(false);
     }
   };
 
@@ -145,7 +189,6 @@ export default function EditScreen() {
           zIndex: isActive ? 10 : 5,
         }}
       >
-        {/* 外圆 */}
         <View
           style={{
             width: CORNER_SIZE,
@@ -156,7 +199,6 @@ export default function EditScreen() {
             backgroundColor: isActive ? "rgba(239, 68, 68, 0.2)" : "rgba(37, 99, 235, 0.1)",
           }}
         />
-        {/* 内圆点 */}
         <View
           style={{
             position: "absolute",
@@ -167,10 +209,8 @@ export default function EditScreen() {
           }}
         />
 
-        {/* 方向按钮 */}
         {showCornerAdjuster && (
           <View style={{ position: "absolute", gap: 4 }}>
-            {/* 上下左右微调按钮 */}
             <View style={{ flexDirection: "row", gap: 2 }}>
               <TouchableOpacity
                 onPress={() => moveCorner(cornerName, -5, 0)}
@@ -237,7 +277,6 @@ export default function EditScreen() {
   const renderBoundaryLines = () => {
     return (
       <>
-        {/* 上边线 */}
         <View
           style={{
             position: "absolute",
@@ -250,7 +289,6 @@ export default function EditScreen() {
             borderTopColor: "#2563EB",
           }}
         />
-        {/* 右边线 */}
         <View
           style={{
             position: "absolute",
@@ -263,7 +301,6 @@ export default function EditScreen() {
             borderRightColor: "#2563EB",
           }}
         />
-        {/* 下边线 */}
         <View
           style={{
             position: "absolute",
@@ -276,7 +313,6 @@ export default function EditScreen() {
             borderBottomColor: "#2563EB",
           }}
         />
-        {/* 左边线 */}
         <View
           style={{
             position: "absolute",
@@ -335,7 +371,6 @@ export default function EditScreen() {
               />
             </View>
 
-            {/* 四角拖动调整层 */}
             {showCornerAdjuster && (
               <>
                 {renderBoundaryLines()}
@@ -441,21 +476,44 @@ export default function EditScreen() {
         </View>
 
         {/* 操作按钮 */}
-        <View className="px-4 mb-6 flex-row gap-3">
+        <View className="px-4 mb-6 gap-3">
+          {/* OCR 识别按钮 */}
           <TouchableOpacity
-            onPress={() => router.back()}
-            className="flex-1 py-3 rounded-lg border border-border items-center justify-center"
-            activeOpacity={0.7}
+            onPress={handleRecognize}
+            disabled={isRecognizing}
+            className="bg-success rounded-lg py-3 items-center justify-center flex-row gap-2"
+            activeOpacity={0.8}
           >
-            <Text className="text-foreground font-medium">重新拍照</Text>
+            {isRecognizing ? (
+              <>
+                <ActivityIndicator size="small" color="white" />
+                <Text className="text-white font-semibold">识别中...</Text>
+              </>
+            ) : (
+              <>
+                <Text className="text-lg">✨</Text>
+                <Text className="text-white font-semibold">识别文字</Text>
+              </>
+            )}
           </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => {}}
-            className="flex-1 py-3 rounded-lg border border-border items-center justify-center"
-            activeOpacity={0.7}
-          >
-            <Text className="text-foreground font-medium">添加页面</Text>
-          </TouchableOpacity>
+
+          {/* 其他按钮 */}
+          <View className="flex-row gap-3">
+            <TouchableOpacity
+              onPress={() => router.back()}
+              className="flex-1 py-3 rounded-lg border border-border items-center justify-center"
+              activeOpacity={0.7}
+            >
+              <Text className="text-foreground font-medium">重新拍照</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => {}}
+              className="flex-1 py-3 rounded-lg border border-border items-center justify-center"
+              activeOpacity={0.7}
+            >
+              <Text className="text-foreground font-medium">添加页面</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </ScrollView>
     </ScreenContainer>
