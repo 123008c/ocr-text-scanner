@@ -13,29 +13,29 @@ import { ScreenContainer } from "@/components/screen-container";
 import * as ImagePicker from "expo-image-picker";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
-import { OcrStorage } from "@/lib/ocr-storage";
-import type { OcrRecord } from "@/types/ocr";
+import { ScannerStorage } from "@/lib/scanner-storage";
+import type { ScannedDocument } from "@/types/scanner";
 
 export default function HomeScreen() {
   const router = useRouter();
-  const [records, setRecords] = useState<OcrRecord[]>([]);
+  const [documents, setDocuments] = useState<ScannedDocument[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // 加载历史记录
-  const loadRecords = useCallback(async () => {
+  // 加载文档
+  const loadDocuments = useCallback(async () => {
     try {
-      const data = await OcrStorage.getRecords();
-      setRecords(data.slice(0, 10)); // 只显示最近 10 条
+      const data = await ScannerStorage.getDocuments();
+      setDocuments(data.slice(0, 12)); // 显示最近 12 个
     } catch (error) {
-      console.error("Failed to load records:", error);
+      console.error("Failed to load documents:", error);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadRecords();
-  }, [loadRecords]);
+    loadDocuments();
+  }, [loadDocuments]);
 
   // 请求相机权限
   const requestCameraPermission = async () => {
@@ -47,18 +47,8 @@ export default function HomeScreen() {
     return true;
   };
 
-  // 请求相册权限
-  const requestMediaLibraryPermission = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") {
-      Alert.alert("需要相册权限", "请在设置中允许访问相册");
-      return false;
-    }
-    return true;
-  };
-
-  // 拍照识别
-  const handleTakePhoto = async () => {
+  // 开始扫描
+  const handleStartScan = async () => {
     if (Platform.OS !== "web") {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
@@ -66,101 +56,62 @@ export default function HomeScreen() {
     const hasPermission = await requestCameraPermission();
     if (!hasPermission) return;
 
-    try {
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: "images" as any,
-        quality: 0.8,
-        allowsEditing: false,
-      });
-
-      if (!result.canceled && result.assets[0]) {
-        router.push({
-          pathname: "/result",
-          params: { imageUri: result.assets[0].uri },
-        });
-      }
-    } catch (error) {
-      console.error("Camera error:", error);
-      Alert.alert("错误", "无法打开相机");
-    }
+    router.push("/camera");
   };
 
-  // 从相册选择
-  const handlePickImage = async () => {
-    if (Platform.OS !== "web") {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
-
-    const hasPermission = await requestMediaLibraryPermission();
-    if (!hasPermission) return;
-
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: "images" as any,
-        quality: 0.8,
-        allowsEditing: false,
-      });
-
-      if (!result.canceled && result.assets[0]) {
-        router.push({
-          pathname: "/result",
-          params: { imageUri: result.assets[0].uri },
-        });
-      }
-    } catch (error) {
-      console.error("Image picker error:", error);
-      Alert.alert("错误", "无法打开相册");
-    }
-  };
-
-  // 查看历史记录详情
-  const handleRecordPress = (record: OcrRecord) => {
+  // 查看文档
+  const handleDocumentPress = (document: ScannedDocument) => {
     if (Platform.OS !== "web") {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
     router.push({
-      pathname: "/result",
-      params: {
-        recordId: record.id,
-        imageUri: record.imageUri,
-        text: record.text,
-      },
+      pathname: "/document",
+      params: { documentId: document.id },
     });
   };
 
-  // 格式化时间
-  const formatTime = (timestamp: number) => {
-    const date = new Date(timestamp);
-    const now = new Date();
-    const diff = now.getTime() - date.getTime();
-    const minutes = Math.floor(diff / 60000);
-    const hours = Math.floor(diff / 3600000);
-    const days = Math.floor(diff / 86400000);
-
-    if (minutes < 1) return "刚刚";
-    if (minutes < 60) return `${minutes}分钟前`;
-    if (hours < 24) return `${hours}小时前`;
-    if (days < 7) return `${days}天前`;
-    return date.toLocaleDateString("zh-CN");
+  // 删除文档
+  const handleDeleteDocument = (id: string, name: string) => {
+    Alert.alert("删除文档", `确定要删除 "${name}" 吗？`, [
+      { text: "取消", style: "cancel" },
+      {
+        text: "删除",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await ScannerStorage.deleteDocument(id);
+            setDocuments((prev) => prev.filter((doc) => doc.id !== id));
+            if (Platform.OS !== "web") {
+              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            }
+          } catch (error) {
+            Alert.alert("错误", "删除失败");
+          }
+        },
+      },
+    ]);
   };
 
-  // 渲染历史记录项
-  const renderRecord = ({ item }: { item: OcrRecord }) => (
+  // 渲染文档网格项
+  const renderDocumentItem = ({ item }: { item: ScannedDocument }) => (
     <TouchableOpacity
-      onPress={() => handleRecordPress(item)}
-      className="flex-row bg-surface rounded-xl p-3 mb-3 border border-border"
+      onPress={() => handleDocumentPress(item)}
+      onLongPress={() => handleDeleteDocument(item.id, item.name)}
+      className="flex-1 m-2 bg-surface rounded-xl overflow-hidden border border-border"
       activeOpacity={0.7}
     >
-      <Image
-        source={{ uri: item.imageUri }}
-        className="w-16 h-16 rounded-lg bg-muted"
-        resizeMode="cover"
-      />
-      <View className="flex-1 ml-3 justify-center">
-        <Text className="text-foreground text-sm font-medium" numberOfLines={2}>
-          {item.text || "未识别到文字"}
+      {item.pages.length > 0 && (
+        <Image
+          source={{ uri: item.pages[0].imageUri }}
+          className="w-full h-40 bg-muted"
+          resizeMode="cover"
+        />
+      )}
+      <View className="p-2">
+        <Text className="text-foreground text-xs font-medium" numberOfLines={2}>
+          {item.name}
         </Text>
-        <Text className="text-muted text-xs mt-1">{formatTime(item.timestamp)}</Text>
+        <Text className="text-muted text-xs mt-1">{item.pages.length} 页</Text>
       </View>
     </TouchableOpacity>
   );
@@ -169,44 +120,31 @@ export default function HomeScreen() {
     <ScreenContainer className="px-4 pt-6">
       {/* 标题 */}
       <View className="mb-6">
-        <Text className="text-3xl font-bold text-foreground">文字扫描王</Text>
-        <Text className="text-muted text-sm mt-1">拍照或选择图片，智能识别文字</Text>
+        <Text className="text-3xl font-bold text-foreground">文档扫描</Text>
+        <Text className="text-muted text-sm mt-1">智能扫描和管理文档</Text>
       </View>
 
-      {/* 操作按钮 */}
-      <View className="flex-row gap-3 mb-6">
-        <TouchableOpacity
-          onPress={handleTakePhoto}
-          className="flex-1 bg-primary rounded-2xl p-4 items-center justify-center"
-          activeOpacity={0.8}
-          style={{ minHeight: 120 }}
-        >
-          <View className="w-12 h-12 rounded-full bg-white/20 items-center justify-center mb-2">
-            <Text className="text-white text-2xl">📷</Text>
-          </View>
-          <Text className="text-white font-semibold text-base">拍照识别</Text>
-        </TouchableOpacity>
+      {/* 拍照按钮 */}
+      <TouchableOpacity
+        onPress={handleStartScan}
+        className="bg-primary rounded-2xl p-6 mb-6 items-center justify-center"
+        activeOpacity={0.8}
+        style={{ minHeight: 140 }}
+      >
+        <View className="w-16 h-16 rounded-full bg-white/20 items-center justify-center mb-3">
+          <Text className="text-white text-4xl">📷</Text>
+        </View>
+        <Text className="text-white font-bold text-xl">开始扫描</Text>
+        <Text className="text-white/80 text-sm mt-1">拍照或选择图片</Text>
+      </TouchableOpacity>
 
-        <TouchableOpacity
-          onPress={handlePickImage}
-          className="flex-1 bg-surface rounded-2xl p-4 items-center justify-center border-2 border-primary"
-          activeOpacity={0.8}
-          style={{ minHeight: 120 }}
-        >
-          <View className="w-12 h-12 rounded-full bg-primary/10 items-center justify-center mb-2">
-            <Text className="text-2xl">🖼️</Text>
-          </View>
-          <Text className="text-primary font-semibold text-base">选择图片</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* 历史记录 */}
+      {/* 最近文档 */}
       <View className="flex-1">
         <View className="flex-row items-center justify-between mb-3">
-          <Text className="text-foreground font-semibold text-lg">最近识别</Text>
-          {records.length > 0 && (
+          <Text className="text-foreground font-semibold text-lg">最近文档</Text>
+          {documents.length > 0 && (
             <TouchableOpacity
-              onPress={() => router.push("/history")}
+              onPress={() => router.push("/library")}
               activeOpacity={0.7}
             >
               <Text className="text-primary text-sm">查看全部</Text>
@@ -218,18 +156,19 @@ export default function HomeScreen() {
           <View className="flex-1 items-center justify-center">
             <ActivityIndicator size="large" color="#2563EB" />
           </View>
-        ) : records.length === 0 ? (
+        ) : documents.length === 0 ? (
           <View className="flex-1 items-center justify-center">
-            <Text className="text-6xl mb-4">📝</Text>
-            <Text className="text-muted text-base">暂无识别记录</Text>
-            <Text className="text-muted text-sm mt-1">开始拍照或选择图片识别文字</Text>
+            <Text className="text-6xl mb-4">📄</Text>
+            <Text className="text-muted text-base">暂无扫描文档</Text>
+            <Text className="text-muted text-sm mt-1">点击"开始扫描"创建新文档</Text>
           </View>
         ) : (
           <FlatList
-            data={records}
+            data={documents}
             keyExtractor={(item) => item.id}
-            renderItem={renderRecord}
-            showsVerticalScrollIndicator={false}
+            renderItem={renderDocumentItem}
+            numColumns={2}
+            scrollEnabled={false}
             contentContainerStyle={{ paddingBottom: 20 }}
           />
         )}
