@@ -20,8 +20,9 @@ export const OcrApi = {
       console.log("Starting OCR recognition...");
       console.log("Image URL length:", imageUrl.length);
       
-      // 调用服务器 OCR 接口 - 使用正确的 tRPC batch 格式
-      const apiUrl = `${getApiBaseUrl()}/api/trpc/ocr.recognizeText`;
+      // 构建 tRPC 批量请求
+      const apiBaseUrl = getApiBaseUrl();
+      const apiUrl = `${apiBaseUrl}/api/trpc/ocr.recognizeText?batch=1`;
       
       const requestBody = {
         "0": {
@@ -31,7 +32,7 @@ export const OcrApi = {
       };
 
       console.log("API URL:", apiUrl);
-      console.log("Request body keys:", Object.keys(requestBody));
+      console.log("Request body structure:", Object.keys(requestBody));
 
       const response = await fetch(apiUrl, {
         method: "POST",
@@ -43,31 +44,46 @@ export const OcrApi = {
       });
 
       console.log("Response status:", response.status);
+      console.log("Response headers:", Object.fromEntries(response.headers.entries()));
 
       if (!response.ok) {
         const errorText = await response.text();
-        console.error("API error response:", errorText);
-        throw new Error(`API request failed: ${response.statusText}`);
+        console.error("API error response:", errorText.substring(0, 500));
+        throw new Error(`API request failed: ${response.status} ${response.statusText}`);
       }
 
-      const data = await response.json();
-      console.log("API response:", JSON.stringify(data).substring(0, 200));
+      const responseText = await response.text();
+      console.log("Raw response:", responseText.substring(0, 500));
+      
+      const data = JSON.parse(responseText);
+      console.log("Parsed response structure:", Object.keys(data));
 
       // tRPC batch 响应格式: [{ result: { data: {...} } }]
-      const result = data[0]?.result?.data;
+      if (Array.isArray(data) && data.length > 0) {
+        const firstItem = data[0];
+        console.log("First item keys:", Object.keys(firstItem));
+        
+        if (firstItem.error) {
+          console.error("API returned error:", firstItem.error);
+          throw new Error(firstItem.error.json?.message || "API error");
+        }
+        
+        const result = firstItem.result?.data;
+        if (!result) {
+          console.error("No result.data in response:", firstItem);
+          throw new Error("Invalid API response structure");
+        }
 
-      if (!result) {
-        console.error("Invalid response structure:", data);
-        throw new Error("Invalid API response");
+        console.log("OCR result:", result);
+
+        return {
+          text: result.text || "",
+          confidence: result.confidence || 0.9,
+          language: result.language || language,
+        };
       }
 
-      console.log("OCR result:", result);
-
-      return {
-        text: result.text || "",
-        confidence: result.confidence || 0.9,
-        language: result.language || language,
-      };
+      throw new Error("Invalid response format");
     } catch (error) {
       console.error("OCR recognition failed:", error);
       if (error instanceof Error) {
@@ -89,7 +105,7 @@ async function convertImageToBase64(uri: string): Promise<string> {
 
   // 对于文件路径，需要读取并转换
   try {
-    console.log("Converting image to base64, URI:", uri);
+    console.log("Converting image to base64, URI:", uri.substring(0, 100));
     const response = await fetch(uri);
     
     if (!response.ok) {

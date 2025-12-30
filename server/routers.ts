@@ -24,7 +24,7 @@ export const appRouter = router({
     recognizeText: publicProcedure
       .input(
         z.object({
-          imageUrl: z.string().url(),
+          imageUrl: z.string().min(1),
           language: z.string().default("zh-CN"),
         })
       )
