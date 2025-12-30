@@ -13,6 +13,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { ImageProcessor } from "@/lib/image-processor";
+import { getApiBaseUrl } from "@/constants/oauth";
 import type { FilterType } from "@/types/scanner";
 
 const FILTERS: FilterType[] = ["original", "bw", "grayscale", "enhance", "warm", "cool"];
@@ -105,7 +106,8 @@ export default function EditScreen() {
     setIsRecognizing(true);
 
     try {
-      const response = await fetch("http://127.0.0.1:3000/api/trpc/ocr.recognize", {
+      const apiUrl = getApiBaseUrl() || "http://127.0.0.1:3000";
+      const response = await fetch(`${apiUrl}/api/trpc/ocr.recognize`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

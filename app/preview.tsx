@@ -11,6 +11,7 @@ import { useState } from "react";
 import { ScreenContainer } from "@/components/screen-container";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
+import { getApiBaseUrl } from "@/constants/oauth";
 
 export default function PreviewScreen() {
   const router = useRouter();
@@ -57,7 +58,8 @@ export default function PreviewScreen() {
 
     try {
       // 调用 OCR API
-      const response = await fetch("http://127.0.0.1:3000/api/trpc/ocr.recognize", {
+      const apiUrl = getApiBaseUrl() || "http://127.0.0.1:3000";
+      const response = await fetch(`${apiUrl}/api/trpc/ocr.recognize`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
